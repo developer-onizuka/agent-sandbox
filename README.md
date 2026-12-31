@@ -569,7 +569,7 @@ agent-sandbox MCP サーバーの疎通と動作を確認してください。�
 4. 最後に、この検証で使ったクレーム名と namespace を明記し、検証用クレームを削除してよいか確認してください。
 ```
 
-<img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server.png" width="1080"><br>
+<img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server.png" width="1200"><br>
 
 #### 8-3. 検証プロンプト例 2（乱数生成・乗算・削除）
 
@@ -577,7 +577,7 @@ agent-sandbox MCP サーバーの疎通と動作を確認してください。�
 乱数を発生させ、2つの乱数を掛け算するPythonコードを作成し、それをnamespace: agent-sandbox-demo、warmpool: python-warmpool で実行してください。実行後、当該Sandboxは削除して構いません。
 ```
 
-<img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server2.png" width="1080"><br>
+<img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server2.png" width="1200"><br>
 
 ### 9. 環境の削除
 ```
