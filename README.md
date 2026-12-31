@@ -13,8 +13,8 @@
 ### 0. 各ノードのスペック
 | Node名 | CPU | Memory | IP Address |
 |---|---|---|---|
-| master | 4 | 8GB | 192.168.33.100 |
-| worker1 | 4 | 8GB | 192.168.33.101 |
+| master | 4 | 6GB | 192.168.33.100 |
+| worker1 | 4 | 12GB | 192.168.33.101 |
 
 ### 0-1. Hypervisorのインストール
 >https://www.oracle.com/jp/virtualization/technologies/vm/downloads/virtualbox-downloads.html
@@ -360,6 +360,10 @@ agent-sandbox-controller   ClusterIP      10.97.238.0   <none>         8080/TCP 
 sandbox-router-svc         LoadBalancer   10.97.89.81   192.168.33.2   8080:30733/TCP   5m29s
 ```
 
+```text
+curl http://192.168.33.2:8080/healthz
+```
+
 ### 7. MCP サーバーのビルド・デプロイと認証設定
 
 `mcp-server` イメージをビルドして Push し、24 時間有効なトークンを Secret に格納したうえで、RBAC・Deployment・LoadBalancer Service を適用します。
@@ -515,7 +519,22 @@ MCP Inspector でエンドポイントに接続し、ツール一覧や疎通を
 npx @modelcontextprotocol/inspector http://192.168.33.3:8000/mcp
 ```
 
-#### 8-1. 検証プロンプト例 1（疎通・ランタイム・NFS 確認）
+#### 8-1. ClaudeDesktopとの連携
+ClaudeDesktopからVectorRAGを操作するために、claude_desktop_config.jsonに以下を追加し、ClaudeDesktopを再起動します。
+```
+  "mcpServers": {
+    "GraphRAG": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "http://192.168.33.3:8000/mcp",
+        "--allow-http"
+      ]
+    },
+```
+
+#### 8-2. 検証プロンプト例 1（疎通・ランタイム・NFS 確認）
 
 ```text
 agent-sandbox MCP サーバーの疎通と動作を確認してください。以下の順で実行し、結果を表または箇条書きで報告してください。
@@ -527,7 +546,7 @@ agent-sandbox MCP サーバーの疎通と動作を確認してください。�
 
 <img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server.png" width="1080"><br>
 
-#### 8-2. 検証プロンプト例 2（乱数生成・乗算・削除）
+#### 8-3. 検証プロンプト例 2（乱数生成・乗算・削除）
 
 ```text
 乱数を発生させ、2つの乱数を掛け算するPythonコードを作成し、それをnamespace: agent-sandbox-demo、warmpool: python-warmpool で実行してください。実行後、当該Sandboxは削除して構いません。
@@ -540,3 +559,13 @@ agent-sandbox MCP サーバーの疎通と動作を確認してください。�
 - **YAML インデント**: 元のメモにあったインデント崩れは本 README 側で修正済みです。
 - **リポジトリの重複 clone**: 作業パスの混在を避けるため、必要に応じてディレクトリを統一してください。
 - **トークン期限とネットワーク公開**: 24 時間トークンのローテーション運用と、外部 IP 公開時のアクセス制御（ファイアウォール／認証）を検討してください。
+
+
+### 9. 環境の削除
+```
+# Delete the entire namespace (removes all resources at once)
+kubectl delete namespace agent-sandbox-demo
+
+# Restore default namespace context
+kubectl config set-context --current --namespace=default
+```
