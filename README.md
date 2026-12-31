@@ -394,6 +394,8 @@ agent-sandbox MCP サーバーの疎通と動作を確認してください。�
 ```
 <img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server.png" width="960"><br>
 
-
-
+```
+乱数を発生させ、2つの乱数を掛け算するPythonコードを作成し、それをnamespace: agent-sandbox-demo、warmpool: python-warmpool で実行してください。実行後、当該Sandboxは削除して構いません。
+```
+<img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server2.png" width="960"><br>
 
