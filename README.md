@@ -10,6 +10,74 @@
 
 ## 構築・検証手順
 
+### 0. 各ノードのスペック
+| Node名 | CPU | Memory | IP Address |
+|---|---|---|---|
+| master | 4 | 8GB | 192.168.33.100 |
+| worker1 | 4 | 8GB | 192.168.33.101 |
+
+### 0-1. Hypervisorのインストール
+>https://www.oracle.com/jp/virtualization/technologies/vm/downloads/virtualbox-downloads.html
+
+### 0-2. Vagrantのインストール
+>https://developer.hashicorp.com/vagrant/install
+
+### 0-3. gitのインストール & git clone
+>https://git-scm.com/downloads
+```
+git clone https://github.com/developer-onizuka/agent-sandbox
+cd agent-sandbox
+```
+
+### 0-4. NFS server / Master node / Worker nodeを起動する
+```
+cd nfs
+vagrant up
+cd ..
+```
+```
+cd kubernetes
+vagrant up
+```
+
+### 0-5. Master nodeへのログイン & git clone
+```
+vagrant ssh master
+```
+
+### 0-6. Kubernetesクラスタの確認
+```
+kubectl get nodes -A -o wide
+kubectl get pods -A -o wide
+```
+```
+$ kubectl get nodes -A -o wide
+NAME      STATUS   ROLES           AGE   VERSION   INTERNAL-IP      EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION     CONTAINER-RUNTIME
+master    Ready    control-plane   67m   v1.33.3   192.168.33.100   <none>        Ubuntu 24.04.2 LTS   6.8.0-53-generic   containerd://1.7.27
+worker1   Ready    node            67m   v1.33.3   192.168.33.101   <none>        Ubuntu 24.04.2 LTS   6.8.0-53-generic   containerd://1.7.27
+```
+```
+$ kubectl get pods -A -o wide
+NAMESPACE        NAME                                       READY   STATUS    RESTARTS   AGE   IP               NODE      NOMINATED NODE   READINESS GATES
+kube-system      calico-kube-controllers-7498b9bb4c-lngsr   1/1     Running   0          67m   10.10.219.66     master    <none>           <none>
+kube-system      calico-node-4wbbs                          1/1     Running   0          67m   192.168.33.101   worker1   <none>           <none>
+kube-system      calico-node-8bt9k                          1/1     Running   0          67m   192.168.33.100   master    <none>           <none>
+kube-system      coredns-674b8bbfcf-5strr                   1/1     Running   0          67m   10.10.219.67     master    <none>           <none>
+kube-system      coredns-674b8bbfcf-kqn54                   1/1     Running   0          67m   10.10.219.65     master    <none>           <none>
+kube-system      csi-nfs-controller-8fdc6755d-78qxc         5/5     Running   0          46m   192.168.33.101   worker1   <none>           <none>
+kube-system      csi-nfs-node-kjqnr                         3/3     Running   0          46m   192.168.33.100   master    <none>           <none>
+kube-system      csi-nfs-node-x2g8q                         3/3     Running   0          46m   192.168.33.101   worker1   <none>           <none>
+kube-system      etcd-master                                1/1     Running   0          67m   192.168.33.100   master    <none>           <none>
+kube-system      kube-apiserver-master                      1/1     Running   0          67m   192.168.33.100   master    <none>           <none>
+kube-system      kube-controller-manager-master             1/1     Running   0          67m   192.168.33.100   master    <none>           <none>
+kube-system      kube-proxy-2xdcj                           1/1     Running   0          67m   192.168.33.101   worker1   <none>           <none>
+kube-system      kube-proxy-slq7w                           1/1     Running   0          67m   192.168.33.100   master    <none>           <none>
+kube-system      kube-scheduler-master                      1/1     Running   0          67m   192.168.33.100   master    <none>           <none>
+metallb-system   controller-58fdf44d87-66bfg                1/1     Running   0          67m   10.10.235.129    worker1   <none>           <none>
+metallb-system   speaker-ldcz4                              1/1     Running   0          67m   192.168.33.100   master    <none>           <none>
+metallb-system   speaker-v8vn6                              1/1     Running   0          67m   192.168.33.101   worker1   <none>           <none>
+```
+
 ### 1. 基盤インフラのセットアップ（MetalLB / NFS CSI）
 
 オンプレ環境で `type: LoadBalancer` の Service に外部 IP（例: `192.168.33.x`）を割り当てるための MetalLB と、サンドボックスごとの `/workspace`（`ReadWriteOnce` / `1Gi`）を動的プロビジョニングするための NFS CSI ドライバを導入します。
