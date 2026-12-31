@@ -10,6 +10,10 @@ spec:
       # Optional: uncomment one of the lines below to enable sandbox isolation.
       # runtimeClassName: gvisor      # gVisor (see examples/quickstart/gvisor.md)
       # runtimeClassName: kata-qemu   # Kata Containers (see examples/quickstart/kata-containers.md)
+      securityContext:
+        fsGroup: 1000
+        supplementalGroups:
+          - 1000
       containers:
         - name: python-runtime
           # The test_client.py expects the image to be agent-sandbox/examples/python-runtime-sandbox

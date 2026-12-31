@@ -8,7 +8,7 @@ provisioner: nfs.csi.k8s.io
 parameters:
   server: 192.168.33.11
   share: /home/vagrant/exports
-reclaimPolicy: Delete
+reclaimPolicy: Retain
 volumeBindingMode: Immediate
 mountOptions:
   - hard

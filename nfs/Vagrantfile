@@ -5,6 +5,7 @@ Vagrant.configure("2") do |config|
 #---------- nfs ----------
   config.vm.define "nfs" do |server|
     server.vm.network "private_network", ip: "192.168.33.11"
+    #server.vm.network "private_network", ip: "192.168.33.11", virtualbox__intnet: "k8s-net"
     server.vm.hostname = "nfs"
     server.vm.provider "virtualbox" do |vb|
       vb.memory = 1024
@@ -17,28 +18,39 @@ Vagrant.configure("2") do |config|
       apt-get update
       apt-get install -y nfs-kernel-server
 
-      mkdir -p /home/vagrant/exports
-      chown -R 1000:1000 /home/vagrant/exports
-      chmod 2777 /home/vagrant/exports
-      find /home/vagrant/exports -mindepth 1 -maxdepth 1 -type d -exec chown 1000:1000 {} + -exec chmod 2777 {} +
+      EXPORT_DIR="/home/vagrant/exports"
+      mkdir -p "${EXPORT_DIR}"
+      chown 1000:1000 "${EXPORT_DIR}"
+      chmod 2777 "${EXPORT_DIR}"
 
-      EXPORT_LINE='/home/vagrant/exports 192.168.33.0/24(rw,sync,no_subtree_check,no_root_squash)'
-      python3 - "$EXPORT_LINE" <<'PY'
+      find "${EXPORT_DIR}" -mindepth 1 -maxdepth 1 -type d -exec chown 1000:1000 {} +
+      find "${EXPORT_DIR}" -mindepth 1 -maxdepth 1 -type d -exec chmod 2777 {} +
+
+      EXPORT_LINE="${EXPORT_DIR} 192.168.33.0/24(rw,sync,no_subtree_check,no_root_squash)"
+      python3 - "$EXPORT_LINE" "$EXPORT_DIR" <<'PY'
 from pathlib import Path
 import sys
 
-line = sys.argv[1]
+line, export_dir = sys.argv[1], sys.argv[2]
 path = Path("/etc/exports")
 lines = path.read_text().splitlines() if path.exists() else []
-filtered = [
-    l for l in lines
-    if not l.lstrip().startswith("/home/vagrant/exports ")
-    and not l.lstrip().startswith("/home/vagrant/exports*")
-]
+
+filtered = []
+for raw in lines:
+    stripped = raw.lstrip()
+    if not stripped or stripped.startswith("#"):
+        filtered.append(raw)
+        continue
+    first_token = stripped.split()[0]
+    if first_token == export_dir or first_token.startswith(export_dir + "*"):
+        continue
+    filtered.append(raw)
+
 filtered.append(line)
 path.write_text("\n".join(filtered) + "\n")
 PY
 
+      systemctl enable --now nfs-kernel-server
       systemctl restart nfs-kernel-server
       exportfs -rav
     SHELL
