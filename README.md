@@ -1,6 +1,7 @@
 # agent-sandbox
 
-オンプレミス／ローカル Kubernetes 環境（MetalLB + NFS CSI）上に `kubernetes-sigs/agent-sandbox` を構築し、事前ウォームアップ済みの Python サンドボックス（`SandboxWarmPool`）、ルーティング層（`sandbox-router`）、および外部 AI エージェントから操作するための MCP サーバーまでを一気通貫で立ち上げて検証する手順書です。
+オンプレミス／ローカル Kubernetes 環境（MetalLB + NFS CSI）上に `kubernetes-sigs/agent-sandbox` を構築し、事前ウォームアップ済みの Python サンドボックス（`SandboxWarmPool`）、ルーティング層（`sandbox-router`）、および外部 AI エージェントから操作するための MCP サーバーを立ち上げて検証します。
+最大の利点は、LLMで生成されたPythonコードの実行ごとに隔離された環境を動的に払い出し、使い終わったら破棄できる点です。常時待ち受けの`Deployment`では前の実行が残したファイルや変数、クラッシュや同時実行の競合が波及しやすいのに対し、Sandboxなら状態汚染や侵害の横展開を防げます。`SandboxWarmPool`で起動遅延を抑え、`sandbox-router`とMCPでセッション管理も両立できます。
 
 ## 全体アーキテクチャ
 
