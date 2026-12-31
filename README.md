@@ -3,6 +3,7 @@
 ```
 git clone https://github.com/developer-onizuka/my-toolkit-manager
 cd my-toolkit-manager/
+kubectl apply -f metallb-ipaddress.yaml
 ./install-csi-driver.sh
 kubectl apply -f storageclass-vm-nfs.yaml
 ```
@@ -225,6 +226,190 @@ sandbox.agents.x-k8s.io/python-warmpool-t8l4q   True    DependenciesReady   18m
 NAME                                                    STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
 persistentvolumeclaim/workspace-python-warmpool-s5wvw   Bound    pvc-e82e83d3-40ea-43e4-ae11-9aa40e5c2219   1Gi        RWO            nfs-vm-csi     <unset>                 5m50s
 persistentvolumeclaim/workspace-python-warmpool-t8l4q   Bound    pvc-21f65810-d512-4e64-a3d4-c89e0735a68c   1Gi        RWO            nfs-vm-csi     <unset>                 18m
+```
+```
+kubectl kustomize sandbox-router/deploy/ \
+    | sed "s|registry.k8s.io/agent-sandbox/sandbox-router-go:latest|${ROUTER_IMAGE}|" \
+    | kubectl apply -f -
+
+kubectl rollout status deployment/sandbox-router -n agent-sandbox-system --timeout=120s
+```
+```
+kubectl patch svc sandbox-router-svc -n agent-sandbox-system -p '{"spec":{"type":"LoadBalancer"}}'
+```
+```
+$ kubectl get svc -n agent-sandbox-system 
+NAME                       TYPE           CLUSTER-IP    EXTERNAL-IP    PORT(S)          AGE
+agent-sandbox-controller   ClusterIP      10.97.238.0   <none>         8080/TCP         158m
+sandbox-router-svc         LoadBalancer   10.97.89.81   192.168.33.2   8080:30733/TCP   5m29s
+```
+```
+git clone https://github.com/kubernetes-sigs/agent-sandbox
+cd /home/vagrant/agent-sandbox/clients/integrations/mcp-server
+sudo docker login -u developeronizuka
+sudo docker build -t developeronizuka/sandbox-mcp-server:v1.0.12 .
+sudo docker push developeronizuka/sandbox-mcp-server:v1.0.12
+```
+```
+export ROUTER_TOKEN=$(kubectl create token default -n agent-sandbox-system --duration=24h)
+: "${ROUTER_TOKEN:?ROUTER_TOKEN is not set}"
+ROUTER_HEADERS_JSON=$(printf '{"Authorization":"Bearer %s"}' "$ROUTER_TOKEN")
+```
+```
+cat <<EOF > /home/vagrant/sandbox-mcp-server.yaml
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sandbox-mcp-env
+  namespace: agent-sandbox-system
+type: Opaque
+stringData:
+  ROUTER_TOKEN: '${ROUTER_TOKEN}'
+  K8S_SANDBOX_CONNECTION__EXTRA_HEADERS: '${ROUTER_HEADERS_JSON}'
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sandbox-mcp-server
+  namespace: agent-sandbox-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: sandbox-mcp-server-role
+rules:
+  - apiGroups: ["extensions.agents.x-k8s.io"]
+    resources: ["sandboxclaims"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: ["agents.x-k8s.io"]
+    resources: ["sandboxes"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: sandbox-mcp-server-binding
+subjects:
+  - kind: ServiceAccount
+    name: sandbox-mcp-server
+    namespace: agent-sandbox-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: sandbox-mcp-server-role
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sandbox-mcp-server
+  namespace: agent-sandbox-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sandbox-mcp-server
+  template:
+    metadata:
+      labels:
+        app: sandbox-mcp-server
+    spec:
+      serviceAccountName: sandbox-mcp-server
+      containers:
+        - name: mcp-server
+          image: developeronizuka/sandbox-mcp-server:v1.0.12
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+              name: http
+          envFrom:
+            - secretRef:
+                name: sandbox-mcp-env
+          env:
+            - name: K8S_SANDBOX_CONNECTION__TYPE
+              value: "direct"
+            - name: K8S_SANDBOX_CONNECTION__API_URL
+              value: "http://sandbox-router-svc.agent-sandbox-system.svc.cluster.local:8080"
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sandbox-mcp-server
+  namespace: agent-sandbox-system
+spec:
+  type: LoadBalancer
+  selector:
+    app: sandbox-mcp-server
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+EOF
+
+kubectl apply -f /home/vagrant/sandbox-mcp-server.yaml
+```
+```
+$ kubectl get pods -n agent-sandbox-system 
+NAME                                       READY   STATUS    RESTARTS   AGE
+agent-sandbox-controller-76b67b7c6-rc5hh   1/1     Running   0          162m
+sandbox-mcp-server-6c45f9b46f-2g2hb        1/1     Running   0          30s
+sandbox-router-85757d54c5-88f7q            1/1     Running   0          8m57s
+sandbox-router-85757d54c5-skffs            1/1     Running   0          8m57s
+```
+```
+$ kubectl get svc -n agent-sandbox-system 
+NAME                       TYPE           CLUSTER-IP    EXTERNAL-IP    PORT(S)          AGE
+agent-sandbox-controller   ClusterIP      10.97.238.0   <none>         8080/TCP         164m
+sandbox-mcp-server         LoadBalancer   10.96.31.86   192.168.33.3   8000:32364/TCP   2m32s
+sandbox-router-svc         LoadBalancer   10.97.89.81   192.168.33.2   8080:30733/TCP   10m
+```
+```
+npx @modelcontextprotocol/inspector http://192.168.33.3:8000/mcp
+```
+```
+agent-sandbox MCP サーバーの疎通と動作を確認してください。以下の順で実行し、結果を表または箇条書きで報告してください。
+1. namespace: agent-sandbox-demo、warmpool: python-warmpool で SandboxClaim を新規作成し、Ready になるまで待機してください。
+2. 作成したサンドボックスで python3 --version と uname -a を実行してください。
+3. 外部 NFS マウントの有無を確認するため、mount | grep -i nfs と df -hT を実行してください。
+4. 最後に、この検証で使ったクレーム名と namespace を明記し、検証用クレームを削除してよいか確認してください。
+```
+```
+まず agent-sandbox のツールを読み込みます。
+
+SandboxClaim が Ready になりました。続けてコマンドを実行します。
+
+agent-sandbox MCP の疎通確認が完了しました。
+
+| 手順 | 実行内容 | 結果 |
+|---|---|---|
+| 1. SandboxClaim 作成・Ready 待機 | namespace: `agent-sandbox-demo` / warmpool: `python-warmpool` | 作成成功。status: `SandboxReady`（Pod is Ready） |
+| 2. Python / カーネル確認 | `python3 --version` / `uname -a` | Python 3.15.3、Linux 6.8.0-53-generic（aarch64）、ホスト名 `python-warmpool-s5wvw` |
+| 3. NFS マウント確認 | `mount \| grep -i nfs` / `df -hT` | NFS マウントあり。`192.168.33.11:/home/vagrant/exports/pvc-e82e83d3-...` が `/workspace` に `nfs4`（rw, vers=4.2）でマウント。容量 30G（使用 5.7G、空き 23G）。ルート `/` は overlay。 |
+
+**検証で使用したリソース**
+- namespace: `agent-sandbox-demo`
+- SandboxClaim 名: `sandbox-claim-708a0cdf`
+
+検証用の SandboxClaim `sandbox-claim-708a0cdf` を削除してよろしいでしょうか。なお、`shutdown_after_seconds` のデフォルト（300 秒）により、放置しても自動終了する可能性があります。
 ```
 
 
