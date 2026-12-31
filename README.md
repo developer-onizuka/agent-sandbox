@@ -114,6 +114,7 @@ NAME                                                    STATUS   VOLUME         
 persistentvolumeclaim/workspace-python-warmpool-8fml6   Bound    pvc-6eefca0b-cd7b-4709-b852-c5e00a309030   1Gi        RWO            nfs-vm-csi     <unset>                 5m53s
 persistentvolumeclaim/workspace-python-warmpool-t8l4q   Bound    pvc-21f65810-d512-4e64-a3d4-c89e0735a68c   1Gi        RWO            nfs-vm-csi     <unset>                 5m53s```
 ```
+```
 kubectl apply -f - <<EOF
 apiVersion: extensions.agents.x-k8s.io/v1beta1
 kind: SandboxClaim
