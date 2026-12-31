@@ -1,32 +1,59 @@
 # agent-sandbox
 
-```
-git clone https://github.com/developer-onizuka/my-toolkit-manager
+オンプレミス／ローカル Kubernetes 環境（MetalLB + NFS CSI）上に `kubernetes-sigs/agent-sandbox` を構築し、事前ウォームアップ済みの Python サンドボックス（`SandboxWarmPool`）、ルーティング層（`sandbox-router`）、および外部 AI エージェントから操作するための MCP サーバーまでを一気通貫で立ち上げて検証する手順書です。
+
+## 全体アーキテクチャ
+
+- **インフラ基盤**: MetalLB（`LoadBalancer` IP 払い出し）＋ NFS CSI ドライバ（`/workspace` 用の永続ストレージ）
+- **サンドボックス基盤**: `agent-sandbox-controller`、`SandboxTemplate`、`SandboxWarmPool`、`SandboxClaim`
+- **通信・制御層**: `sandbox-router`（サンドボックスへのルーティング）＋ `sandbox-mcp-server`（MCP 経由で Claim 作成・コード実行・削除を仲介）
+
+## 構築・検証手順
+
+### 1. 基盤インフラのセットアップ（MetalLB / NFS CSI）
+
+オンプレ環境で `type: LoadBalancer` の Service に外部 IP（例: `192.168.33.x`）を割り当てるための MetalLB と、サンドボックスごとの `/workspace`（`ReadWriteOnce` / `1Gi`）を動的プロビジョニングするための NFS CSI ドライバを導入します。
+
+```bash
+git clone [https://github.com/developer-onizuka/my-toolkit-manager](https://github.com/developer-onizuka/my-toolkit-manager)
 cd my-toolkit-manager/
 kubectl apply -f metallb-ipaddress.yaml
 ./install-csi-driver.sh
 kubectl apply -f storageclass-vm-nfs.yaml
 ```
-```
-git clone https://github.com/kubernetes-sigs/agent-sandbox.git
+
+### 2. `agent-sandbox` の導入と環境変数設定
+
+本体コントローラと拡張 CRD（`SandboxTemplate` / `SandboxWarmPool` / `SandboxClaim` など）を投入し、検証用 Namespace（`agent-sandbox-demo`）を作成して現在のコンテキストに設定します。
+
+```bash
+git clone [https://github.com/kubernetes-sigs/agent-sandbox.git](https://github.com/kubernetes-sigs/agent-sandbox.git)
 cd agent-sandbox/
 ```
-```
+
+```bash
 export ROUTER_IMAGE=registry.k8s.io/agent-sandbox/sandbox-router-go:v1.0.12
 export SANDBOX_NAMESPACE=agent-sandbox-demo
 export SANDBOX_TEMPLATE_NAME=python-runtime-template
 ```
-```
+
+```bash
 export VERSION="v1.0.2"
-kubectl apply -f https://github.com/kubernetes-sigs/agent-sandbox/releases/download/${VERSION}/sandbox-with-extensions.yaml
+kubectl apply -f [https://github.com/kubernetes-sigs/agent-sandbox/releases/download/$](https://github.com/kubernetes-sigs/agent-sandbox/releases/download/$){VERSION}/sandbox-with-extensions.yaml
 kubectl wait --for=condition=Ready pod -l app=agent-sandbox-controller -n agent-sandbox-system --timeout=120s
 ```
-```
-kubectl get pods -n agent-sandbox-system 
+
+```bash
+kubectl get pods -n agent-sandbox-system
 kubectl create namespace agent-sandbox-demo
 kubectl config set-context --current --namespace=agent-sandbox-demo
 ```
-```
+
+### 3. Python 実行用 `SandboxTemplate` の作成と適用
+
+ポート `8888` の Python ランタイムコンテナ、ヘルスプローブ、リソース要求、`/workspace` の NFS マウント設定を定義し、`envsubst` で環境変数を展開して適用します。`runtimeClassName`（`gvisor` / `kata-qemu`）は任意で有効化できます。
+
+```bash
 cat << 'EOF' > python-sandbox-template.yaml
 apiVersion: extensions.agents.x-k8s.io/v1beta1
 kind: SandboxTemplate
@@ -41,31 +68,31 @@ spec:
       # runtimeClassName: gvisor      # gVisor (see examples/quickstart/gvisor.md)
       # runtimeClassName: kata-qemu   # Kata Containers (see examples/quickstart/kata-containers.md)
       containers:
-      - name: python-runtime
-        # The test_client.py expects the image to be agent-sandbox/examples/python-runtime-sandbox
-        image: us-central1-docker.pkg.dev/k8s-staging-images/agent-sandbox/python-runtime-sandbox:latest-main
-        ports:
-        - containerPort: 8888
-        readinessProbe:
-          httpGet:
-            path: "/"
-            port: 8888
-          initialDelaySeconds: 0
-          periodSeconds: 1
-        livenessProbe:
-          httpGet:
-            path: "/"
-            port: 8888
-          initialDelaySeconds: 2
-          periodSeconds: 10
-        resources:
-          requests:
-            cpu: "250m"
-            memory: "512Mi"
-            ephemeral-storage: "512Mi"
-        volumeMounts:
-        - name: workspace
-          mountPath: /workspace
+        - name: python-runtime
+          # The test_client.py expects the image to be agent-sandbox/examples/python-runtime-sandbox
+          image: us-central1-docker.pkg.dev/k8s-staging-images/agent-sandbox/python-runtime-sandbox:latest-main
+          ports:
+            - containerPort: 8888
+          readinessProbe:
+            httpGet:
+              path: "/"
+              port: 8888
+            initialDelaySeconds: 0
+            periodSeconds: 1
+          livenessProbe:
+            httpGet:
+              path: "/"
+              port: 8888
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+              ephemeral-storage: "512Mi"
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
       restartPolicy: "OnFailure"
   envVarsInjectionPolicy: Allowed
   volumeClaimTemplatesPolicy: Overrides
@@ -75,18 +102,23 @@ spec:
       spec:
         storageClassName: nfs-vm-csi
         accessModes:
-        - ReadWriteOnce
+          - ReadWriteOnce
         resources:
           requests:
             storage: "1Gi"
-
 EOF
 ```
-```
+
+```bash
 envsubst '${SANDBOX_NAMESPACE} ${SANDBOX_TEMPLATE_NAME}' < python-sandbox-template.yaml | kubectl apply -f -
 kubectl describe sandboxtemplates.extensions.agents.x-k8s.io python-runtime-template
 ```
-```
+
+### 4. `SandboxWarmPool` による事前起動と確認
+
+リクエスト到着前に Ready 状態のサンドボックスと PVC を確保し、コールドスタートによる遅延を抑えます。
+
+```bash
 kubectl apply -f - <<EOF
 apiVersion: extensions.agents.x-k8s.io/v1beta1
 kind: SandboxWarmPool
@@ -99,10 +131,12 @@ spec:
     name: python-runtime-template
 EOF
 ```
-```
+
+```bash
 kubectl exec -it pods/python-warmpool-xxxxx -- mount
 ```
-```
+
+```text
 $ kubectl get sandboxclaim,sandboxwarmpool,sandbox,pvc -n agent-sandbox-demo
 NAME                                                         READY   DESIRED   AGE
 sandboxwarmpool.extensions.agents.x-k8s.io/python-warmpool   2       2         5m53s
@@ -113,9 +147,14 @@ sandbox.agents.x-k8s.io/python-warmpool-t8l4q   True    DependenciesReady   5m53
 
 NAME                                                    STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
 persistentvolumeclaim/workspace-python-warmpool-8fml6   Bound    pvc-6eefca0b-cd7b-4709-b852-c5e00a309030   1Gi        RWO            nfs-vm-csi     <unset>                 5m53s
-persistentvolumeclaim/workspace-python-warmpool-t8l4q   Bound    pvc-21f65810-d512-4e64-a3d4-c89e0735a68c   1Gi        RWO            nfs-vm-csi     <unset>                 5m53s```
+persistentvolumeclaim/workspace-python-warmpool-t8l4q   Bound    pvc-21f65810-d512-4e64-a3d4-c89e0735a68c   1Gi        RWO            nfs-vm-csi     <unset>                 5m53s
 ```
-```
+
+### 5. `SandboxClaim` の払い出し・引き取り・返却（削除）挙動
+
+`SandboxClaim` を作成するとプール済みの個体が引き取られ（`SandboxAdopted`）、同時に `DESIRED=2` を維持するための補充用 Sandbox が作成されます。Claim を削除すると引き取られていた個体と PVC が片付けられます。
+
+```bash
 kubectl apply -f - <<EOF
 apiVersion: extensions.agents.x-k8s.io/v1beta1
 kind: SandboxClaim
@@ -127,7 +166,8 @@ spec:
     name: python-warmpool
 EOF
 ```
-```
+
+```text
 $ kubectl get sandboxclaim,sandboxwarmpool,sandbox,pvc -n agent-sandbox-demo
 NAME                                                      READY   SANDBOX                 REASON              AGE
 sandboxclaim.extensions.agents.x-k8s.io/quickstart-test   True    python-warmpool-8fml6   DependenciesReady   10s
@@ -145,8 +185,10 @@ persistentvolumeclaim/workspace-python-warmpool-8fml6   Bound    pvc-6eefca0b-cd
 persistentvolumeclaim/workspace-python-warmpool-s5wvw   Bound    pvc-e82e83d3-40ea-43e4-ae11-9aa40e5c2219   1Gi        RWO            nfs-vm-csi     <unset>                 10s
 persistentvolumeclaim/workspace-python-warmpool-t8l4q   Bound    pvc-21f65810-d512-4e64-a3d4-c89e0735a68c   1Gi        RWO            nfs-vm-csi     <unset>                 13m
 ```
-### どの個体が引き取られたか・イベント履歴
-```
+
+#### どの個体が引き取られたか・イベント履歴
+
+```text
 $ kubectl describe sandboxclaim quickstart-test -n agent-sandbox-demo
 Name:         quickstart-test
 Namespace:    agent-sandbox-demo
@@ -182,12 +224,14 @@ Events:
   ----    ------          ----  ----                     -------
   Normal  SandboxAdopted  102s  sandboxclaim-controller  Adopted warm pool Sandbox "python-warmpool-8fml6"
 ```
-```
+
+```text
 $ POD_NAME=$(kubectl get sandboxclaim quickstart-test -o jsonpath='{.status.sandbox.name}')
 echo "Sandbox pod: $POD_NAME"
 Sandbox pod: python-warmpool-8fml6
 ```
-```
+
+```text
 $ kubectl describe sandboxwarmpool python-warmpool -n agent-sandbox-demo
 Name:         python-warmpool
 Namespace:    agent-sandbox-demo
@@ -211,10 +255,12 @@ Status:
   Selector:             agents.x-k8s.io/warm-pool-sandbox=99619c39
 Events:                 <none>
 ```
-```
+
+```bash
 kubectl delete sandboxclaim quickstart-test
 ```
-```
+
+```text
 $ kubectl get sandboxclaim,sandboxwarmpool,sandbox,pvc -n agent-sandbox-demo
 NAME                                                         READY   DESIRED   AGE
 sandboxwarmpool.extensions.agents.x-k8s.io/python-warmpool   2       2         18m
@@ -227,36 +273,50 @@ NAME                                                    STATUS   VOLUME         
 persistentvolumeclaim/workspace-python-warmpool-s5wvw   Bound    pvc-e82e83d3-40ea-43e4-ae11-9aa40e5c2219   1Gi        RWO            nfs-vm-csi     <unset>                 5m50s
 persistentvolumeclaim/workspace-python-warmpool-t8l4q   Bound    pvc-21f65810-d512-4e64-a3d4-c89e0735a68c   1Gi        RWO            nfs-vm-csi     <unset>                 18m
 ```
-```
+
+### 6. `sandbox-router` のデプロイと外部公開
+
+Kustomize マニフェストのイメージタグを `v1.0.12` に差し替えて適用し、`sandbox-router-svc` を `LoadBalancer` へ変更します。
+
+```bash
 kubectl kustomize sandbox-router/deploy/ \
-    | sed "s|registry.k8s.io/agent-sandbox/sandbox-router-go:latest|${ROUTER_IMAGE}|" \
-    | kubectl apply -f -
+  | sed "s|registry.k8s.io/agent-sandbox/sandbox-router-go:latest|${ROUTER_IMAGE}|" \
+  | kubectl apply -f -
 
 kubectl rollout status deployment/sandbox-router -n agent-sandbox-system --timeout=120s
 ```
-```
+
+```bash
 kubectl patch svc sandbox-router-svc -n agent-sandbox-system -p '{"spec":{"type":"LoadBalancer"}}'
 ```
-```
-$ kubectl get svc -n agent-sandbox-system 
+
+```text
+$ kubectl get svc -n agent-sandbox-system
 NAME                       TYPE           CLUSTER-IP    EXTERNAL-IP    PORT(S)          AGE
 agent-sandbox-controller   ClusterIP      10.97.238.0   <none>         8080/TCP         158m
 sandbox-router-svc         LoadBalancer   10.97.89.81   192.168.33.2   8080:30733/TCP   5m29s
 ```
-```
-git clone https://github.com/kubernetes-sigs/agent-sandbox
+
+### 7. MCP サーバーのビルド・デプロイと認証設定
+
+`mcp-server` イメージをビルドして Push し、24 時間有効なトークンを Secret に格納したうえで、RBAC・Deployment・LoadBalancer Service を適用します。
+
+```bash
+git clone [https://github.com/kubernetes-sigs/agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox)
 cd /home/vagrant/agent-sandbox/clients/integrations/mcp-server
 sudo docker login -u developeronizuka
 sudo docker build -t developeronizuka/sandbox-mcp-server:v1.0.12 .
 sudo docker push developeronizuka/sandbox-mcp-server:v1.0.12
 ```
-```
+
+```bash
 export ROUTER_TOKEN=$(kubectl create token default -n agent-sandbox-system --duration=24h)
 : "${ROUTER_TOKEN:?ROUTER_TOKEN is not set}"
 ROUTER_HEADERS_JSON=$(printf '{"Authorization":"Bearer %s"}' "$ROUTER_TOKEN")
 ```
-```
-cat <<EOF > /home/vagrant/sandbox-mcp-server.yaml
+
+```bash
+cat <<EOF> /home/vagrant/sandbox-mcp-server.yaml
 ---
 apiVersion: v1
 kind: Secret
@@ -329,7 +389,7 @@ spec:
             - name: K8S_SANDBOX_CONNECTION__TYPE
               value: "direct"
             - name: K8S_SANDBOX_CONNECTION__API_URL
-              value: "http://sandbox-router-svc.agent-sandbox-system.svc.cluster.local:8080"
+              value: "[http://sandbox-router-svc.agent-sandbox-system.svc.cluster.local:8080](http://sandbox-router-svc.agent-sandbox-system.svc.cluster.local:8080)"
           readinessProbe:
             httpGet:
               path: /readyz
@@ -367,35 +427,54 @@ EOF
 
 kubectl apply -f /home/vagrant/sandbox-mcp-server.yaml
 ```
-```
-$ kubectl get pods -n agent-sandbox-system 
+
+```text
+$ kubectl get pods -n agent-sandbox-system
 NAME                                       READY   STATUS    RESTARTS   AGE
 agent-sandbox-controller-76b67b7c6-rc5hh   1/1     Running   0          162m
 sandbox-mcp-server-6c45f9b46f-2g2hb        1/1     Running   0          30s
 sandbox-router-85757d54c5-88f7q            1/1     Running   0          8m57s
 sandbox-router-85757d54c5-skffs            1/1     Running   0          8m57s
 ```
-```
-$ kubectl get svc -n agent-sandbox-system 
+
+```text
+$ kubectl get svc -n agent-sandbox-system
 NAME                       TYPE           CLUSTER-IP    EXTERNAL-IP    PORT(S)          AGE
 agent-sandbox-controller   ClusterIP      10.97.238.0   <none>         8080/TCP         164m
 sandbox-mcp-server         LoadBalancer   10.96.31.86   192.168.33.3   8000:32364/TCP   2m32s
 sandbox-router-svc         LoadBalancer   10.97.89.81   192.168.33.2   8080:30733/TCP   10m
 ```
+
+### 8. 疎通・動作確認
+
+MCP Inspector でエンドポイントに接続し、ツール一覧や疎通を確認します。
+
+```bash
+npx @modelcontextprotocol/inspector [http://192.168.33.3:8000/mcp](http://192.168.33.3:8000/mcp)
 ```
-npx @modelcontextprotocol/inspector http://192.168.33.3:8000/mcp
-```
-```
+
+#### 検証プロンプト例 1（疎通・ランタイム・NFS 確認）
+
+```text
 agent-sandbox MCP サーバーの疎通と動作を確認してください。以下の順で実行し、結果を表または箇条書きで報告してください。
 1. namespace: agent-sandbox-demo、warmpool: python-warmpool で SandboxClaim を新規作成し、Ready になるまで待機してください。
 2. 作成したサンドボックスで python3 --version と uname -a を実行してください。
 3. 外部 NFS マウントの有無を確認するため、mount | grep -i nfs と df -hT を実行してください。
 4. 最後に、この検証で使ったクレーム名と namespace を明記し、検証用クレームを削除してよいか確認してください。
 ```
+
 <img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server.png" width="960"><br>
 
-```
+#### 検証プロンプト例 2（乱数生成・乗算・削除）
+
+```text
 乱数を発生させ、2つの乱数を掛け算するPythonコードを作成し、それをnamespace: agent-sandbox-demo、warmpool: python-warmpool で実行してください。実行後、当該Sandboxは削除して構いません。
 ```
+
 <img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server2.png" width="960"><br>
 
+## 運用上の注意点
+
+- **YAML インデント**: 元のメモにあったインデント崩れは本 README 側で修正済みです。
+- **リポジトリの重複 clone**: 作業パスの混在を避けるため、必要に応じてディレクトリを統一してください。
+- **トークン期限とネットワーク公開**: 24 時間トークンのローテーション運用と、外部 IP 公開時のアクセス制御（ファイアウォール／認証）を検討してください。
