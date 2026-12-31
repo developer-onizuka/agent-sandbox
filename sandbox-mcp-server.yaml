@@ -1,0 +1,106 @@
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sandbox-mcp-env
+  namespace: agent-sandbox-system
+type: Opaque
+stringData:
+  ROUTER_TOKEN: 'eyJhbGciOiJSUzI1NiIsImtpZCI6Ik5yMjlqblV6eF82aXl3T1M0dkc0SGp4VEU1bnBpY21Lak9kTWlfbG5sdFkifQ.eyJhdWQiOlsiaHR0cHM6Ly9rdWJlcm5ldGVzLmRlZmF1bHQuc3ZjLmNsdXN0ZXIubG9jYWwiXSwiZXhwIjoxNzk4Nzc4ODk5LCJpYXQiOjE3OTg2OTI0OTksImlzcyI6Imh0dHBzOi8va3ViZXJuZXRlcy5kZWZhdWx0LnN2Yy5jbHVzdGVyLmxvY2FsIiwianRpIjoiNTJhMTcwMjItYWQyNC00ZWUwLWE2Y2EtYWI5YzA5ZTA5ZDE1Iiwia3ViZXJuZXRlcy5pbyI6eyJuYW1lc3BhY2UiOiJhZ2VudC1zYW5kYm94LXN5c3RlbSIsInNlcnZpY2VhY2NvdW50Ijp7Im5hbWUiOiJkZWZhdWx0IiwidWlkIjoiZjgwYWE4ZmItZTRjMS00YjA0LTg4ZDUtOTkzY2MzOTliNDY2In19LCJuYmYiOjE3OTg2OTI0OTksInN1YiI6InN5c3RlbTpzZXJ2aWNlYWNjb3VudDphZ2VudC1zYW5kYm94LXN5c3RlbTpkZWZhdWx0In0.hRsEdVYHwA8VvWgrM2_0je3f2vHNbamHVr65dQHsFbiLCAJKdd0Nh9H4p4jchvdAo6ZNX00U16ZjXwoJPr1xmZitNenPzyPqgo10UE7MxpkKQiHxQ5RienaWq9qHrUo8DHbJygpX3HCyqJdhJGr5QZe-rVMOmbU18io_p91aSrHDL3F1WJU2V2iwbOTrVcGA8xfGXMM8fG28Y0Ix8zvrD7M5qa-BJ_s_mmSPR4wpJPjbI-4Q5J5ZA7zENyFa8ib7n_vXLVHH46wk-P-5ZtLFO_m9kIx4Ctf_7YjzkB4y5_DgHjvKgw1Xny4InK-monmxb4psEKh1HA7LYT_F_8EXtw'
+  K8S_SANDBOX_CONNECTION__EXTRA_HEADERS: '{"Authorization":"Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6Ik5yMjlqblV6eF82aXl3T1M0dkc0SGp4VEU1bnBpY21Lak9kTWlfbG5sdFkifQ.eyJhdWQiOlsiaHR0cHM6Ly9rdWJlcm5ldGVzLmRlZmF1bHQuc3ZjLmNsdXN0ZXIubG9jYWwiXSwiZXhwIjoxNzk4Nzc4ODk5LCJpYXQiOjE3OTg2OTI0OTksImlzcyI6Imh0dHBzOi8va3ViZXJuZXRlcy5kZWZhdWx0LnN2Yy5jbHVzdGVyLmxvY2FsIiwianRpIjoiNTJhMTcwMjItYWQyNC00ZWUwLWE2Y2EtYWI5YzA5ZTA5ZDE1Iiwia3ViZXJuZXRlcy5pbyI6eyJuYW1lc3BhY2UiOiJhZ2VudC1zYW5kYm94LXN5c3RlbSIsInNlcnZpY2VhY2NvdW50Ijp7Im5hbWUiOiJkZWZhdWx0IiwidWlkIjoiZjgwYWE4ZmItZTRjMS00YjA0LTg4ZDUtOTkzY2MzOTliNDY2In19LCJuYmYiOjE3OTg2OTI0OTksInN1YiI6InN5c3RlbTpzZXJ2aWNlYWNjb3VudDphZ2VudC1zYW5kYm94LXN5c3RlbTpkZWZhdWx0In0.hRsEdVYHwA8VvWgrM2_0je3f2vHNbamHVr65dQHsFbiLCAJKdd0Nh9H4p4jchvdAo6ZNX00U16ZjXwoJPr1xmZitNenPzyPqgo10UE7MxpkKQiHxQ5RienaWq9qHrUo8DHbJygpX3HCyqJdhJGr5QZe-rVMOmbU18io_p91aSrHDL3F1WJU2V2iwbOTrVcGA8xfGXMM8fG28Y0Ix8zvrD7M5qa-BJ_s_mmSPR4wpJPjbI-4Q5J5ZA7zENyFa8ib7n_vXLVHH46wk-P-5ZtLFO_m9kIx4Ctf_7YjzkB4y5_DgHjvKgw1Xny4InK-monmxb4psEKh1HA7LYT_F_8EXtw"}'
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sandbox-mcp-server
+  namespace: agent-sandbox-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: sandbox-mcp-server-role
+rules:
+  - apiGroups: ["extensions.agents.x-k8s.io"]
+    resources: ["sandboxclaims"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: ["agents.x-k8s.io"]
+    resources: ["sandboxes"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: sandbox-mcp-server-binding
+subjects:
+  - kind: ServiceAccount
+    name: sandbox-mcp-server
+    namespace: agent-sandbox-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: sandbox-mcp-server-role
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sandbox-mcp-server
+  namespace: agent-sandbox-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sandbox-mcp-server
+  template:
+    metadata:
+      labels:
+        app: sandbox-mcp-server
+    spec:
+      serviceAccountName: sandbox-mcp-server
+      containers:
+        - name: mcp-server
+          image: developeronizuka/sandbox-mcp-server:v1.0.12
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+              name: http
+          envFrom:
+            - secretRef:
+                name: sandbox-mcp-env
+          env:
+            - name: K8S_SANDBOX_CONNECTION__TYPE
+              value: "direct"
+            - name: K8S_SANDBOX_CONNECTION__API_URL
+              value: "http://sandbox-router-svc.agent-sandbox-system.svc.cluster.local:8080"
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sandbox-mcp-server
+  namespace: agent-sandbox-system
+spec:
+  type: LoadBalancer
+  selector:
+    app: sandbox-mcp-server
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

@@ -197,6 +197,10 @@ EOF
 
 ```bash
 kubectl exec -it pods/python-warmpool-xxxxx -- mount
+
+```
+```
+kubectl get sandboxclaim,sandboxwarmpool,sandbox,pvc -n agent-sandbox-demo
 ```
 
 ```text
@@ -228,6 +232,10 @@ spec:
   warmPoolRef:
     name: python-warmpool
 EOF
+```
+
+```
+kubectl get sandboxclaim,sandboxwarmpool,sandbox,pvc -n agent-sandbox-demo
 ```
 
 ```text
@@ -339,7 +347,7 @@ persistentvolumeclaim/workspace-python-warmpool-t8l4q   Bound    pvc-21f65810-d5
 
 ### 6. `sandbox-router` のデプロイと外部公開
 
-Kustomize マニフェストのイメージタグを `v1.0.12` に差し替えて適用し、`sandbox-router-svc` を `LoadBalancer` へ変更します。
+Kustomize マニフェストのイメージタグを `v1.0.12` に差し替えて適用します。
 
 ```bash
 kubectl kustomize sandbox-router/deploy/ \
@@ -349,19 +357,20 @@ kubectl kustomize sandbox-router/deploy/ \
 kubectl rollout status deployment/sandbox-router -n agent-sandbox-system --timeout=120s
 ```
 
-```bash
-kubectl patch svc sandbox-router-svc -n agent-sandbox-system -p '{"spec":{"type":"LoadBalancer"}}'
-```
-
 ```text
-$ kubectl get svc -n agent-sandbox-system
-NAME                       TYPE           CLUSTER-IP    EXTERNAL-IP    PORT(S)          AGE
-agent-sandbox-controller   ClusterIP      10.97.238.0   <none>         8080/TCP         158m
-sandbox-router-svc         LoadBalancer   10.97.89.81   192.168.33.2   8080:30733/TCP   5m29s
-```
+# Check router pods
+kubectl get pods -l app=sandbox-router -n agent-sandbox-system
 
-```text
-curl http://192.168.33.2:8080/healthz
+# Check router service
+kubectl get svc sandbox-router-svc -n agent-sandbox-system
+
+# Test router health
+kubectl port-forward svc/sandbox-router-svc 8080:8080 -n agent-sandbox-system &
+PF_PID=$!
+sleep 2
+curl http://localhost:8080/healthz
+# Should return: {"status":"ok"}
+kill $PF_PID
 ```
 
 ### 7. MCP サーバーのビルド・デプロイと認証設定
@@ -507,8 +516,8 @@ sandbox-router-85757d54c5-skffs            1/1     Running   0          8m57s
 $ kubectl get svc -n agent-sandbox-system
 NAME                       TYPE           CLUSTER-IP    EXTERNAL-IP    PORT(S)          AGE
 agent-sandbox-controller   ClusterIP      10.97.238.0   <none>         8080/TCP         164m
-sandbox-mcp-server         LoadBalancer   10.96.31.86   192.168.33.3   8000:32364/TCP   2m32s
-sandbox-router-svc         LoadBalancer   10.97.89.81   192.168.33.2   8080:30733/TCP   10m
+sandbox-mcp-server         LoadBalancer   10.96.31.86   192.168.33.2   8000:32364/TCP   2m32s
+sandbox-router-svc         LoadBalancer   10.97.89.81   <none>         8080:30733/TCP   10m
 ```
 
 ### 8. 疎通・動作確認
@@ -516,7 +525,7 @@ sandbox-router-svc         LoadBalancer   10.97.89.81   192.168.33.2   8080:3073
 MCP Inspector でエンドポイントに接続し、ツール一覧や疎通を確認します。
 
 ```bash
-npx @modelcontextprotocol/inspector http://192.168.33.3:8000/mcp
+npx @modelcontextprotocol/inspector http://192.168.33.2:8000/mcp
 ```
 
 #### 8-1. ClaudeDesktopとの連携
@@ -528,7 +537,7 @@ ClaudeDesktopからVectorRAGを操作するために、claude_desktop_config.jso
       "args": [
         "-y",
         "mcp-remote",
-        "http://192.168.33.3:8000/mcp",
+        "http://192.168.33.2:8000/mcp",
         "--allow-http"
       ]
     },
