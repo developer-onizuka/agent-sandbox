@@ -392,7 +392,7 @@ agent-sandbox MCP サーバーの疎通と動作を確認してください。�
 3. 外部 NFS マウントの有無を確認するため、mount | grep -i nfs と df -hT を実行してください。
 4. 最後に、この検証で使ったクレーム名と namespace を明記し、検証用クレームを削除してよいか確認してください。
 ```
-<img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server.png" width="720"><br>
+<img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server.png" width="960"><br>
 
 
 
