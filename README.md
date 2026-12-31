@@ -392,25 +392,8 @@ agent-sandbox MCP サーバーの疎通と動作を確認してください。�
 3. 外部 NFS マウントの有無を確認するため、mount | grep -i nfs と df -hT を実行してください。
 4. 最後に、この検証で使ったクレーム名と namespace を明記し、検証用クレームを削除してよいか確認してください。
 ```
-```
-まず agent-sandbox のツールを読み込みます。
+<img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server.png" width="720"><br>
 
-SandboxClaim が Ready になりました。続けてコマンドを実行します。
-
-agent-sandbox MCP の疎通確認が完了しました。
-
-| 手順 | 実行内容 | 結果 |
-|---|---|---|
-| 1. SandboxClaim 作成・Ready 待機 | namespace: `agent-sandbox-demo` / warmpool: `python-warmpool` | 作成成功。status: `SandboxReady`（Pod is Ready） |
-| 2. Python / カーネル確認 | `python3 --version` / `uname -a` | Python 3.15.3、Linux 6.8.0-53-generic（aarch64）、ホスト名 `python-warmpool-s5wvw` |
-| 3. NFS マウント確認 | `mount \| grep -i nfs` / `df -hT` | NFS マウントあり。`192.168.33.11:/home/vagrant/exports/pvc-e82e83d3-...` が `/workspace` に `nfs4`（rw, vers=4.2）でマウント。容量 30G（使用 5.7G、空き 23G）。ルート `/` は overlay。 |
-
-**検証で使用したリソース**
-- namespace: `agent-sandbox-demo`
-- SandboxClaim 名: `sandbox-claim-708a0cdf`
-
-検証用の SandboxClaim `sandbox-claim-708a0cdf` を削除してよろしいでしょうか。なお、`shutdown_after_seconds` のデフォルト（300 秒）により、放置しても自動終了する可能性があります。
-```
 
 
 
