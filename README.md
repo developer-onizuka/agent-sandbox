@@ -15,8 +15,8 @@
 オンプレ環境で `type: LoadBalancer` の Service に外部 IP（例: `192.168.33.x`）を割り当てるための MetalLB と、サンドボックスごとの `/workspace`（`ReadWriteOnce` / `1Gi`）を動的プロビジョニングするための NFS CSI ドライバを導入します。
 
 ```bash
-git clone [https://github.com/developer-onizuka/my-toolkit-manager](https://github.com/developer-onizuka/my-toolkit-manager)
-cd my-toolkit-manager/
+git clone https://github.com/developer-onizuka/agent-sandbox
+cd agent-sandbox/
 kubectl apply -f metallb-ipaddress.yaml
 ./install-csi-driver.sh
 kubectl apply -f storageclass-vm-nfs.yaml
@@ -27,11 +27,6 @@ kubectl apply -f storageclass-vm-nfs.yaml
 本体コントローラと拡張 CRD（`SandboxTemplate` / `SandboxWarmPool` / `SandboxClaim` など）を投入し、検証用 Namespace（`agent-sandbox-demo`）を作成して現在のコンテキストに設定します。
 
 ```bash
-git clone [https://github.com/kubernetes-sigs/agent-sandbox.git](https://github.com/kubernetes-sigs/agent-sandbox.git)
-cd agent-sandbox/
-```
-
-```bash
 export ROUTER_IMAGE=registry.k8s.io/agent-sandbox/sandbox-router-go:v1.0.12
 export SANDBOX_NAMESPACE=agent-sandbox-demo
 export SANDBOX_TEMPLATE_NAME=python-runtime-template
@@ -39,7 +34,7 @@ export SANDBOX_TEMPLATE_NAME=python-runtime-template
 
 ```bash
 export VERSION="v1.0.2"
-kubectl apply -f [https://github.com/kubernetes-sigs/agent-sandbox/releases/download/$](https://github.com/kubernetes-sigs/agent-sandbox/releases/download/$){VERSION}/sandbox-with-extensions.yaml
+kubectl apply -f https://github.com/kubernetes-sigs/agent-sandbox/releases/download/${VERSION}/sandbox-with-extensions.yaml
 kubectl wait --for=condition=Ready pod -l app=agent-sandbox-controller -n agent-sandbox-system --timeout=120s
 ```
 
@@ -186,7 +181,7 @@ persistentvolumeclaim/workspace-python-warmpool-s5wvw   Bound    pvc-e82e83d3-40
 persistentvolumeclaim/workspace-python-warmpool-t8l4q   Bound    pvc-21f65810-d512-4e64-a3d4-c89e0735a68c   1Gi        RWO            nfs-vm-csi     <unset>                 13m
 ```
 
-#### どの個体が引き取られたか・イベント履歴
+#### 5-1. どの個体が引き取られたか・イベント履歴
 
 ```text
 $ kubectl describe sandboxclaim quickstart-test -n agent-sandbox-demo
@@ -302,8 +297,7 @@ sandbox-router-svc         LoadBalancer   10.97.89.81   192.168.33.2   8080:3073
 `mcp-server` イメージをビルドして Push し、24 時間有効なトークンを Secret に格納したうえで、RBAC・Deployment・LoadBalancer Service を適用します。
 
 ```bash
-git clone [https://github.com/kubernetes-sigs/agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox)
-cd /home/vagrant/agent-sandbox/clients/integrations/mcp-server
+cd clients/integrations/mcp-server
 sudo docker login -u developeronizuka
 sudo docker build -t developeronizuka/sandbox-mcp-server:v1.0.12 .
 sudo docker push developeronizuka/sandbox-mcp-server:v1.0.12
@@ -316,7 +310,7 @@ ROUTER_HEADERS_JSON=$(printf '{"Authorization":"Bearer %s"}' "$ROUTER_TOKEN")
 ```
 
 ```bash
-cat <<EOF> /home/vagrant/sandbox-mcp-server.yaml
+cat <<EOF> sandbox-mcp-server.yaml
 ---
 apiVersion: v1
 kind: Secret
@@ -389,7 +383,7 @@ spec:
             - name: K8S_SANDBOX_CONNECTION__TYPE
               value: "direct"
             - name: K8S_SANDBOX_CONNECTION__API_URL
-              value: "[http://sandbox-router-svc.agent-sandbox-system.svc.cluster.local:8080](http://sandbox-router-svc.agent-sandbox-system.svc.cluster.local:8080)"
+              value: "http://sandbox-router-svc.agent-sandbox-system.svc.cluster.local:8080"
           readinessProbe:
             httpGet:
               path: /readyz
@@ -425,7 +419,7 @@ spec:
       targetPort: 8000
 EOF
 
-kubectl apply -f /home/vagrant/sandbox-mcp-server.yaml
+kubectl apply -f sandbox-mcp-server.yaml
 ```
 
 ```text
@@ -450,10 +444,10 @@ sandbox-router-svc         LoadBalancer   10.97.89.81   192.168.33.2   8080:3073
 MCP Inspector でエンドポイントに接続し、ツール一覧や疎通を確認します。
 
 ```bash
-npx @modelcontextprotocol/inspector [http://192.168.33.3:8000/mcp](http://192.168.33.3:8000/mcp)
+npx @modelcontextprotocol/inspector http://192.168.33.3:8000/mcp
 ```
 
-#### 検証プロンプト例 1（疎通・ランタイム・NFS 確認）
+#### 8-1. 検証プロンプト例 1（疎通・ランタイム・NFS 確認）
 
 ```text
 agent-sandbox MCP サーバーの疎通と動作を確認してください。以下の順で実行し、結果を表または箇条書きで報告してください。
@@ -463,15 +457,15 @@ agent-sandbox MCP サーバーの疎通と動作を確認してください。�
 4. 最後に、この検証で使ったクレーム名と namespace を明記し、検証用クレームを削除してよいか確認してください。
 ```
 
-<img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server.png" width="960"><br>
+<img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server.png" width="1080"><br>
 
-#### 検証プロンプト例 2（乱数生成・乗算・削除）
+#### 8-2. 検証プロンプト例 2（乱数生成・乗算・削除）
 
 ```text
 乱数を発生させ、2つの乱数を掛け算するPythonコードを作成し、それをnamespace: agent-sandbox-demo、warmpool: python-warmpool で実行してください。実行後、当該Sandboxは削除して構いません。
 ```
 
-<img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server2.png" width="960"><br>
+<img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server2.png" width="1080"><br>
 
 ## 運用上の注意点
 
