@@ -584,6 +584,66 @@ agent-sandbox MCP サーバーの疎通と動作を確認してください。�
 
 <img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server2.png" width="1200"><br>
 
+#### 8-4. 検証プロンプト例 3（結果保存）
+```text
+任意の3つの素数の足し算を5セット行うPythonコードを作り、namespace: agent-sandbox-demo、warmpool: python-warmpool で実行してください。結果は /workspace/summary.json に5セット分を保存してください。
+実行後、当該Sandboxは削除して構いません。
+```
+```text
+vagrant@nfs:~/exports/pvc-e786ad3f-3d22-46c9-94b3-a0ad837a1976$ cat summary.json 
+{
+  "sets": [
+    {
+      "set": 1,
+      "primes": [
+        29,
+        379,
+        607
+      ],
+      "sum": 1015
+    },
+    {
+      "set": 2,
+      "primes": [
+        103,
+        839,
+        79
+      ],
+      "sum": 1021
+    },
+    {
+      "set": 3,
+      "primes": [
+        61,
+        907,
+        73
+      ],
+      "sum": 1041
+    },
+    {
+      "set": 4,
+      "primes": [
+        839,
+        653,
+        349
+      ],
+      "sum": 1841
+    },
+    {
+      "set": 5,
+      "primes": [
+        137,
+        67,
+        857
+      ],
+      "sum": 1061
+    }
+  ]
+}
+```
+
+<img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server3.png" width="1200"><br>
+
 ### 9. 環境の削除
 ```
 # Delete the entire namespace (removes all resources at once)
