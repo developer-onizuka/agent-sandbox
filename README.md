@@ -19,6 +19,22 @@
 ### 0-1. Hypervisorのインストール
 >https://www.oracle.com/jp/virtualization/technologies/vm/downloads/virtualbox-downloads.html
 
+#### 0-1-1. 既存のホストオンリーネットワークを確認
+```
+VBoxManage list hostonlynets
+```
+#### 0-1-2. 192.168.33.0/24 用に新規作成する場合
+```
+VBoxManage hostonlynet add \
+  --name="HostInterfaceNetworking-vboxnet0" \
+  --netmask="255.255.255.0" \
+  --lower-ip="192.168.33.1" \
+  --upper-ip="192.168.33.254" \
+  --enable
+sudo mkdir -p /etc/vbox
+echo "* 192.168.33.0/24" | sudo tee -a /etc/vbox/networks.conf
+```
+
 ### 0-2. Vagrantのインストール
 >https://developer.hashicorp.com/vagrant/install
 
@@ -562,13 +578,6 @@ agent-sandbox MCP サーバーの疎通と動作を確認してください。�
 ```
 
 <img src="https://github.com/developer-onizuka/agent-sandbox/blob/main/agent-sandbox-mcp-server2.png" width="1080"><br>
-
-## 運用上の注意点
-
-- **YAML インデント**: 元のメモにあったインデント崩れは本 README 側で修正済みです。
-- **リポジトリの重複 clone**: 作業パスの混在を避けるため、必要に応じてディレクトリを統一してください。
-- **トークン期限とネットワーク公開**: 24 時間トークンのローテーション運用と、外部 IP 公開時のアクセス制御（ファイアウォール／認証）を検討してください。
-
 
 ### 9. 環境の削除
 ```
