@@ -9,6 +9,30 @@
 - **サンドボックス基盤**: `agent-sandbox-controller`、`SandboxTemplate`、`SandboxWarmPool`、`SandboxClaim`
 - **通信・制御層**: `sandbox-router`（サンドボックスへのルーティング）＋ `sandbox-mcp-server`（MCP 経由で Claim 作成・コード実行・削除を仲介）
 
+```mermaid
+stateDiagram-v2
+    direction TB
+
+    Prompt : プロンプト入力 (MCP / Claude)
+    Warm : プール待機 (Ready / PVC Bound)
+    Claiming : 払い出し中 (SandboxAdopted)
+    Refill : プール補充 (DESIRED=2 維持)
+    Running : 実行中 (router -> :8888 / NFS)
+    PendingDelete : 完了・削除待ち
+    Terminating : 破棄中 (Pod & PVC 解放)
+    Done : 破棄完了 (状態隔離)
+
+    Prompt --> Claiming : 1. Claim 作成
+    Warm --> Claiming : 2. 個体引き取り
+    Claiming --> Refill : 3. 欠員補充 (非同期)
+    Refill --> Warm : 補充完了
+    Claiming --> Running : 4. ルーティング
+    Running --> PendingDelete : 5. 結果返却
+    PendingDelete --> Terminating : 6. Claim 削除
+    Terminating --> Done : 完了
+```
+
+
 ## 構築・検証手順
 
 ### 0. 各ノードのスペック
