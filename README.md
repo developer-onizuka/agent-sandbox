@@ -11,8 +11,7 @@
 
 ```mermaid
 stateDiagram-v2
-    direction TB
-
+    direction LR
     Prompt : プロンプト入力 (MCP / Claude)
     Warm : プール待機 (Ready / PVC Bound)
     Claiming : 払い出し中 (SandboxAdopted)
@@ -21,7 +20,6 @@ stateDiagram-v2
     PendingDelete : 完了・削除待ち
     Terminating : 破棄中 (Pod & PVC 解放)
     Done : 破棄完了 (状態隔離)
-
     Prompt --> Claiming : 1. Claim 作成
     Warm --> Claiming : 2. 個体引き取り
     Claiming --> Refill : 3. 欠員補充 (非同期)
